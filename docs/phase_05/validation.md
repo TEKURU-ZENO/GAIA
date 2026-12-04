@@ -12,10 +12,10 @@ The skipped test exercises the ASGI tenant-boundary middleware directly. The loc
 
 ## CI checks configured
 
-GitHub Actions runs compilation and the full test suite against an isolated SQLite file, checks installed dependency consistency, validates the Compose model, and starts PostgreSQL 16 with pgvector. The PostgreSQL smoke initializes `Store`, `ControlPlane`, `EvolutionService`, `MemoryService` and `WorldEngine` under two tenants, then verifies their tables are present in distinct tenant schemas.
+GitHub Actions runs compilation and the full test suite against an isolated SQLite file, checks installed dependency consistency, validates the Compose model, and starts PostgreSQL 16 with pgvector. The run on the pushed Phase 1–5 implementation passed all **63 tests** and initialized `Store`, `ControlPlane`, `EvolutionService`, `MemoryService` and `WorldEngine` under two tenants, verifying their tables are present in distinct tenant schemas. [Workflow run](https://github.com/TEKURU-ZENO/GAIA/actions/runs/47385119287).
 
 ## Evidence boundary
 
-The GitHub-hosted service-container job was configured but not run from this local workspace. PostgreSQL adapter/schema startup is therefore an automated CI check awaiting the next CI run, not a claimed local live-database result. There is no live model-provider quality run, multi-node PostgreSQL race/load test, disaster-recovery drill or large-population benchmark in this validation record.
+The PostgreSQL result is from GitHub-hosted CI, not a local PostgreSQL instance. There is no live model-provider quality run, multi-node PostgreSQL race/load test, disaster-recovery drill or large-population benchmark in this validation record.
 
 The suite validates software behavior and deterministic fixtures. It does not establish domain factuality, general intelligence, trained MARL gains or production availability targets.
