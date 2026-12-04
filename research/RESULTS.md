@@ -44,7 +44,7 @@ During profiling, resolution events were changed to batch into the world-state/t
 
 `evaluation/results/local_recovery_drill.json` records a local SQLite backup/restore drill using a two-row fixture. The backup passed SQLite integrity validation and the restored SHA-256 matched the backup. Observed backup time was 5.6 ms; restore plus verification was 6.9 ms. The 7.4 ms RPO figure is only an observed-write-timestamp proxy, not an application transaction guarantee. The PG dump/restore wrappers and active/standby runbook are in `operations/`.
 
-No cloud region pair, credentials, or managed database target were configured. Therefore no real multi-region replication, failover/failback, regional RPO/RTO, disaster scenario, or cloud IAM drill is claimed. CI now includes a two-process PostgreSQL world-tick idempotency drill (`operations.pg_tick_race`) to validate exactly-once state advancement and a single completion event against the PostgreSQL service. Passing that CI run is required before treating the drill as demonstrated.
+No cloud region pair, credentials, or managed database target were configured. Therefore no real multi-region replication, failover/failback, regional RPO/RTO, disaster scenario, or cloud IAM drill is claimed. CI run [47403776132](https://github.com/TEKURU-ZENO/GAIA/actions/runs/47403776132) passed on Python 3.12: 92 tests passed; PostgreSQL tenant schemas were isolated; and the two-process PostgreSQL tick drill completed exactly one tick-resolution row and one `tick.completed` event. One contender observed the active lease and was rejected; its retry replayed tick 1. This proves the tested PostgreSQL local race path, not multi-region failover.
 
 ## Reliability changes made alongside measurements
 
@@ -55,7 +55,7 @@ No cloud region pair, credentials, or managed database target were configured. T
 
 ## Remaining evidence required
 
-- Run the repository CI workflow on this branch and retain its Python, PostgreSQL race and tenant-isolation results.
+- Retain the linked CI run alongside future changes; add failure injection for database restart, lease takeover, and worker termination.
 - Validate PostgreSQL backup/restore against a real isolated database and conduct failure-injected queue/worker recovery.
 - Provision a named cloud region pair before claiming distributed failover, replication, IAM isolation or disaster RPO/RTO.
 - Profile and optimize larger-world persistence; repeat measurements without tracing, across repeated runs, and with concurrent worlds/tenants before setting operating limits.
