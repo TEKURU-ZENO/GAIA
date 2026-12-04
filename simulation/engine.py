@@ -1,4 +1,5 @@
 from .contracts import *
+import builtins
 import sqlite3,os,json,random,statistics
 from threading import RLock
 from uuid import uuid4
@@ -93,7 +94,7 @@ class WorldEngine:
    if a.rule_name=="resource_tax" and (not isinstance(a.rule_value,(int,float)) or not 0<=a.rule_value<=.5):raise ValueError("Resource tax must be between 0 and 0.5")
    if a.rule_name in {"movement_allowed","trade_allowed"} and a.rule_value not in ("true","false"):raise ValueError("Boolean institution values must be 'true' or 'false'")
   if a.kind=="vote" and (not a.target or a.amount not in (0,1)):raise ValueError("Vote requires proposal id and amount 1 (yes) or 0 (no)")
- def tick(self,wid,actions:list[WorldAction]|None=None,expected_tick:int|None=None,idempotency_key:str|None=None):
+ def tick(self,wid,actions:builtins.list[WorldAction]|None=None,expected_tick:int|None=None,idempotency_key:str|None=None):
   pair=self.get(wid)
   if not pair:raise ValueError("Unknown world")
   inferred=actions[0].tick if actions else pair[1].tick
