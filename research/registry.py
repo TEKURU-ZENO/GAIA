@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ from uuid import UUID
 
 from security.tenant_storage import current_tenant, sqlite_tenant_path
 
-from .contracts import ExperimentEvent, ExperimentManifest, ExperimentResult, RegisteredExperiment
+from .contracts import EpisodeMetric, ExperimentEvent, ExperimentManifest, ExperimentResult, RegisteredExperiment
 
 
 class ExperimentRegistryError(ValueError):
@@ -99,6 +100,14 @@ class ExperimentRegistry:
                 );
                 CREATE INDEX IF NOT EXISTS research_result_experiment_idx
                     ON research_results(experiment_id, result_id);
+                CREATE TABLE IF NOT EXISTS research_episode_metrics (
+                    result_id TEXT NOT NULL,
+                    episode_index INTEGER NOT NULL,
+                    episode_json TEXT NOT NULL,
+                    tenant TEXT NOT NULL,
+                    PRIMARY KEY(result_id, episode_index),
+                    FOREIGN KEY(result_id) REFERENCES research_results(result_id)
+                );
                 CREATE TABLE IF NOT EXISTS research_events (
                     event_id TEXT PRIMARY KEY,
                     experiment_id TEXT NOT NULL,
@@ -180,16 +189,23 @@ class ExperimentRegistry:
         if result.config_digest != registered.config_digest:
             raise ExperimentConflict("Result digest does not match the preregistered experiment")
         manifest = registered.manifest
-        if result.seed not in (*manifest.seeds, *manifest.held_out_seeds):
-            raise ExperimentConflict("Result seed is not in the preregistered seed sets")
+        if result.split == "train" and result.seed not in manifest.seeds:
+            raise ExperimentConflict("Training result seed is not in the preregistered training seeds")
+        if result.split == "validation" and result.seed not in manifest.validation_seeds:
+            raise ExperimentConflict("Validation result seed is not in the preregistered validation seeds")
+        if result.split == "test" and result.seed not in manifest.held_out_seeds:
+            raise ExperimentConflict("Test result seed is not in the preregistered held-out seeds")
+        if result.training_seed is not None and result.training_seed not in manifest.seeds:
+            raise ExperimentConflict("training_seed is not in the preregistered training seeds")
         if result.group not in manifest.comparison_groups:
             raise ExperimentConflict("Result group is not preregistered")
-        if result.split == "test" and result.seed not in manifest.held_out_seeds:
-            raise ExperimentConflict("Test-split results must use a held-out seed")
-        if result.split != "test" and result.seed in manifest.held_out_seeds:
-            raise ExperimentConflict("Held-out seeds may only be recorded in the test split")
+        if result.split == "train" and result.training_seed not in (None, result.seed):
+            raise ExperimentConflict("Training results must identify their own training seed")
         if set(result.metrics) - set(manifest.metric_definitions):
             raise ExperimentConflict("Result contains metrics absent from the preregistered metric definitions")
+        environment_ids = {item.environment_id for item in manifest.environment_identities}
+        if result.environment_id and environment_ids and result.environment_id not in environment_ids:
+            raise ExperimentConflict("Result environment is absent from the preregistered environment identities")
         encoded = _canonical_json(result.model_dump(mode="json"))
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -221,6 +237,109 @@ class ExperimentRegistry:
                 (str(experiment_id), current_tenant()),
             ).fetchall()
         return [ExperimentResult.model_validate_json(row["result_json"]) for row in rows]
+
+    def record_episode_metric(self, result_id: UUID | str, episode: EpisodeMetric) -> EpisodeMetric:
+        """Append one episode outcome to an existing completed run."""
+        encoded = _canonical_json(episode.model_dump(mode="json"))
+        with self._connect() as db:
+            parent = db.execute(
+                "SELECT result_json FROM research_results WHERE result_id=? AND tenant=?",
+                (str(result_id), current_tenant()),
+            ).fetchone()
+            if parent is None:
+                raise ExperimentNotFound(f"Unknown result: {result_id}")
+            result = ExperimentResult.model_validate_json(parent["result_json"])
+            if result.status != "completed":
+                raise ExperimentConflict("Per-episode outcomes can only attach to completed runs")
+            if episode.seed != result.seed:
+                raise ExperimentConflict("Episode seed must match its parent result seed")
+            if result.environment_id and episode.environment_id != result.environment_id:
+                raise ExperimentConflict("Episode environment must match its parent result environment")
+            registered = self.get(result.experiment_id)
+            allowed = set(registered.manifest.metric_definitions)
+            if set(episode.metrics) - allowed:
+                raise ExperimentConflict("Episode contains metrics absent from the preregistered definitions")
+            permitted_seeds = {
+                "train": set(registered.manifest.seeds),
+                "validation": set(registered.manifest.validation_seeds),
+                "test": set(registered.manifest.held_out_seeds),
+            }[result.split]
+            if episode.seed not in permitted_seeds:
+                raise ExperimentConflict("Episode seed does not match the preregistered split")
+            environment_ids = {item.environment_id for item in registered.manifest.environment_identities}
+            if environment_ids and episode.environment_id not in environment_ids:
+                raise ExperimentConflict("Episode environment is absent from the preregistered identities")
+            existing = db.execute(
+                "SELECT episode_json FROM research_episode_metrics WHERE result_id=? AND episode_index=? AND tenant=?",
+                (str(result_id), episode.episode_index, current_tenant()),
+            ).fetchone()
+            if existing:
+                if existing["episode_json"] != encoded:
+                    raise ExperimentConflict("Episode metrics are append-only and cannot be changed")
+                return episode
+            db.execute(
+                "INSERT INTO research_episode_metrics VALUES(?,?,?,?)",
+                (str(result_id), episode.episode_index, encoded, current_tenant()),
+            )
+        return episode
+
+    def episode_metrics(self, result_id: UUID | str) -> list[EpisodeMetric]:
+        with self._connect() as db:
+            parent = db.execute(
+                "SELECT result_id FROM research_results WHERE result_id=? AND tenant=?",
+                (str(result_id), current_tenant()),
+            ).fetchone()
+            if parent is None:
+                raise ExperimentNotFound(f"Unknown result: {result_id}")
+            rows = db.execute(
+                "SELECT episode_json FROM research_episode_metrics WHERE result_id=? AND tenant=? ORDER BY episode_index",
+                (str(result_id), current_tenant()),
+            ).fetchall()
+        return [EpisodeMetric.model_validate_json(row["episode_json"]) for row in rows]
+
+    def export_signed_bundle(
+        self,
+        experiment_id: UUID | str,
+        signing_key: bytes,
+        destination: str | Path | None = None,
+    ) -> dict:
+        """Export the full ledger with an HMAC for external immutable retention.
+
+        HMAC provides tamper detection to key holders; use a separately stored
+        key and external retention service for operational separation.
+        """
+        if not isinstance(signing_key, bytes) or len(signing_key) < 32:
+            raise ValueError("signing_key must be at least 32 externally managed bytes")
+        registered = self.get(experiment_id)
+        results = self.results(experiment_id)
+        bundle = {
+            "schema_version": "gaia-signed-research-export-v1",
+            "experiment": registered.model_dump(mode="json"),
+            "results": [item.model_dump(mode="json") for item in results],
+            "episodes": {
+                str(item.result_id): [
+                    episode.model_dump(mode="json") for episode in self.episode_metrics(item.result_id)
+                ]
+                for item in results
+            },
+            "events": [item.model_dump(mode="json") for item in self.events(experiment_id)],
+        }
+        signature = hmac.new(signing_key, _canonical_json(bundle).encode("utf-8"), hashlib.sha256).hexdigest()
+        bundle["signature"] = {"algorithm": "HMAC-SHA256", "value": signature}
+        if destination is not None:
+            output = Path(destination)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_text(_canonical_json(bundle) + "\n", encoding="utf-8")
+        return bundle
+
+    @staticmethod
+    def verify_signed_bundle(bundle: dict, signing_key: bytes) -> bool:
+        signature = bundle.get("signature", {})
+        if signature.get("algorithm") != "HMAC-SHA256" or not signature.get("value"):
+            return False
+        unsigned = {key: value for key, value in bundle.items() if key != "signature"}
+        expected = hmac.new(signing_key, _canonical_json(unsigned).encode("utf-8"), hashlib.sha256).hexdigest()
+        return hmac.compare_digest(expected, signature["value"])
 
     def append_event(self, event: ExperimentEvent) -> ExperimentEvent:
         registered = self.get(event.experiment_id)

@@ -1,0 +1,56 @@
+protocol_id: GAIA-MARL-01
+title: Generalization of memory-enabled multi-agent coordination across held-out tasks
+status: preregistered-before-training
+freeze_rule: Any change to hypotheses, groups, seeds, primary outcome, exclusions, or analysis requires a new protocol revision and digest.
+question: Do memory-enabled agents with learned policies and social interaction outperform matched independent and non-memory baselines on unfamiliar multi-agent tasks?
+benchmark:
+  package: MPE2
+  version: 1.1.1
+  environment: simple_spread_v3
+  license: MIT
+  source: https://github.com/Farama-Foundation/MPE2
+  train: {agents: 3, max_cycles: 25, local_ratio: 0.0, continuous_actions: false}
+  test: [{agents: 3, max_cycles: 25}, {agents: 4, max_cycles: 25}]
+groups:
+  A: {name: independent-random, memory: false, social: false, learning: false, evolution: false}
+  B: {name: memory-only-greedy, memory: true, social: false, learning: false, evolution: false}
+  C: {name: memory-social-greedy, memory: true, social: true, learning: false, evolution: false}
+  D: {name: ippo-independent, memory: false, social: false, learning: true, evolution: false}
+  E: {name: mappo-memory-social, memory: true, social: true, learning: true, evolution: false}
+  F: {name: gaia-evolved-mappo, memory: true, social: true, learning: true, evolution: true}
+seeds:
+  training: [11, 23, 37, 41, 53]
+  validation: [80000, 80001, 80002, 80003, 80004, 80005, 80006, 80007, 80008, 80009]
+  test: [100000, 100001, 100002, 100003, 100004, 100005, 100006, 100007, 100008, 100009, 100010, 100011, 100012, 100013, 100014, 100015, 100016, 100017, 100018, 100019]
+training:
+  ppo_episodes_per_seed: 135
+  ppo_rollout_episodes: 10
+  ppo_update_epochs: 4
+  evolution_generations: 3
+  evolution_candidates_per_generation: 3
+  evolution_episodes_per_candidate: 15
+  evolutionary_parameters: [learning_rate, entropy_coefficient]
+  promotion: highest mean validation team return; deterministic tie-break by candidate id
+  optimizer: Adam; shared actor parameters across homogeneous agents
+evaluation:
+  action_selection: deterministic argmax
+  all_groups_same_test_seeds: true
+  primary_outcome: mean_team_return on 4-agent test environment
+  secondary_outcomes: [coverage_fraction, collision_count, mean_landmark_distance, episode_steps, evaluation_wall_seconds]
+  failures: retain every failed run with reason; no outcome-based exclusions
+analysis:
+  confidence_interval: paired percentile bootstrap 95%, 10000 resamples, seed 20261205
+  pairing_unit: training seed and held-out environment seed
+  comparisons: [B-A, C-B, D-A, E-D, E-C, F-E]
+  multiple_comparison_control: Holm correction across six preregistered comparisons
+  reporting: report all seed-level results, failures, checkpoint digests, compute and protocol/code revisions
+resource_budget:
+  max_training_episodes: 6000
+  max_evaluation_episodes: 10000
+  max_model_calls: 0
+  wall_clock_seconds: 14400
+  compute_budget_usd: 0
+limitations:
+  - MPE2 Simple Spread is a cooperative particle benchmark and does not test natural-language communication or open-ended social intelligence.
+  - The fixed N=3 to N=4 change tests population-size generalization in one scenario, not transfer across unrelated tasks.
+  - Group F evolves training hyperparameters with validation-based promotion; it does not claim open-ended policy evolution.

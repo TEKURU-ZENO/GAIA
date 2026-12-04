@@ -5,10 +5,14 @@ import pytest
 
 from research import (
     ExperimentBudget,
+    DatasetRecord,
+    EnvironmentIdentity,
+    EpisodeMetric,
     ExperimentEvent,
     ExperimentManifest,
     ExperimentRegistry,
     ExperimentResult,
+    environment_config_digest,
 )
 from research.registry import (
     ExperimentConflict,
@@ -154,4 +158,89 @@ def test_default_storage_is_tenant_routed_and_records_are_not_cross_visible(tmp_
         assert registry.list() == []
         with pytest.raises(ExperimentNotFound):
             registry.get(manifest.experiment_id)
+
+
+def test_environment_and_dataset_provenance_are_preregistered_and_digest_checked():
+    configuration = {"agents": 3, "local_ratio": 0.0, "max_cycles": 25}
+    environment = EnvironmentIdentity(
+        environment_id="mpe2-spread-train-n3",
+        benchmark="MPE2",
+        revision="1.1.1",
+        scenario="simple_spread_v3",
+        split="train",
+        configuration=configuration,
+        config_sha256=environment_config_digest(configuration),
+    )
+    data = DatasetRecord(
+        name="MPE2 benchmark package",
+        revision="1.1.1",
+        split="environment-code",
+        source_url="https://github.com/Farama-Foundation/MPE2/tree/v1.1.1",
+        license_name="MIT",
+    )
+    manifest = make_manifest(dataset_records=(data,), environment_identities=(environment,))
+    assert manifest.dataset_records[0].license_name == "MIT"
+    with pytest.raises(ValueError, match="digest does not match"):
+        EnvironmentIdentity(
+            environment_id="bad",
+            benchmark="MPE2",
+            revision="1.1.1",
+            scenario="simple_spread_v3",
+            split="test",
+            configuration=configuration,
+            config_sha256="0" * 64,
+        )
+
+
+def test_runs_preserve_failed_run_reasons_and_episode_results_are_append_only(tmp_path):
+    registry = ExperimentRegistry(tmp_path / "registry.db")
+    registered = registry.create(make_manifest())
+    failed = ExperimentResult(
+        experiment_id=registered.manifest.experiment_id,
+        config_digest=registered.config_digest,
+        group="independent",
+        seed=1,
+        split="train",
+        status="failed",
+        failure_reason="simulated worker termination",
+        sample_count=0,
+    )
+    assert registry.record_result(failed) == failed
+
+    completed = ExperimentResult(
+        experiment_id=registered.manifest.experiment_id,
+        config_digest=registered.config_digest,
+        group="independent",
+        seed=101,
+        split="test",
+        metrics={"group_reward": 1.5},
+        sample_count=1,
+    )
+    registry.record_result(completed)
+    episode = EpisodeMetric(
+        episode_index=0,
+        environment_id="synthetic-fixture",
+        seed=101,
+        metrics={"group_reward": 1.5},
+    )
+    assert registry.record_episode_metric(completed.result_id, episode) == episode
+    assert registry.episode_metrics(completed.result_id) == [episode]
+    with pytest.raises(ExperimentConflict, match="parent result seed"):
+        registry.record_episode_metric(completed.result_id, episode.model_copy(update={"seed": 102}))
+    with pytest.raises(ExperimentConflict, match="cannot be changed"):
+        registry.record_episode_metric(
+            completed.result_id, episode.model_copy(update={"metrics": {"group_reward": 2.0}})
+        )
+
+
+def test_signed_registry_export_detects_tampering_and_writes_external_bundle(tmp_path):
+    registry = ExperimentRegistry(tmp_path / "registry.db")
+    registered = registry.create(make_manifest())
+    key = b"research-export-signing-key-32-bytes-min"
+    bundle_path = tmp_path / "external" / "ledger.json"
+    bundle = registry.export_signed_bundle(registered.manifest.experiment_id, key, bundle_path)
+    assert bundle_path.exists()
+    assert ExperimentRegistry.verify_signed_bundle(bundle, key)
+    bundle["experiment"]["config_digest"] = "0" * 64
+    assert not ExperimentRegistry.verify_signed_bundle(bundle, key)
 

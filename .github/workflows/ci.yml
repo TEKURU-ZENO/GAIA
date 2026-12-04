@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install -e . pytest
+      - run: pip install -e '.[research-marl]' pytest
       - run: pip check
       - run: docker compose config -q
       - name: Hermetic SQLite checks
@@ -30,7 +30,7 @@ jobs:
           GAIA_API_KEYS: ""
           GAIA_GOVERNANCE_TOKEN: ci-governance-token
         run: |
-          python -m compileall -q gaia_core backend agents memory social simulation evolution distributed security observability research learning operations evaluation tests
+          python -m compileall -q gaia_core backend agents memory social simulation evolution distributed security observability research learning operations evaluation experiments population_intelligence strategies tests
           python -m pytest -q
       - name: PostgreSQL schema smoke
         env:
@@ -61,3 +61,28 @@ jobs:
           GAIA_DATABASE_URL: postgresql://gaia:gaia@localhost:5432/gaia
           GAIA_API_KEYS: ""
         run: python -m operations.pg_tick_race
+      - name: PostgreSQL restart and worker lease recovery drill
+        env:
+          GAIA_DATABASE_URL: postgresql://gaia:gaia@localhost:5432/gaia
+          GAIA_API_KEYS: ci-token-a:tenant-a,ci-token-b:tenant-b
+        run: |
+          CONTAINER_ID="$(docker ps --filter ancestor=pgvector/pgvector:pg16 --format '{{.ID}}' | head -n 1)"
+          test -n "$CONTAINER_ID"
+          python -m operations.pg_reliability_drill --container-id "$CONTAINER_ID" --output evaluation/results/ci_pg_reliability.json
+      - name: PostgreSQL populated backup and isolated restore drill
+        env:
+          GAIA_DATABASE_URL: postgresql://gaia:gaia@localhost:5432/gaia
+          GAIA_API_KEYS: ci-token-a:tenant-a,ci-token-b:tenant-b
+        run: |
+          CONTAINER_ID="$(docker ps --filter ancestor=pgvector/pgvector:pg16 --format '{{.ID}}' | head -n 1)"
+          test -n "$CONTAINER_ID"
+          python -m operations.pg_backup_restore_drill --container-id "$CONTAINER_ID" --output evaluation/results/ci_pg_backup_restore.json
+      - name: Upload PostgreSQL drill reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gaia-postgresql-reliability-reports
+          path: evaluation/results/ci_pg_*.json
+          if-no-files-found: warn
+      - name: External benchmark adapter smoke
+        run: python -c "from learning.mpe2_adapter import run_random_episode; result=run_random_episode(991, 3); assert result.steps == 25; print(result)"

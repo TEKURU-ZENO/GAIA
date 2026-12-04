@@ -20,6 +20,21 @@ The CLI refuses to overwrite backup or restore files. Use a new drill directory 
 
 `backup_postgres` uses `pg_dump` custom format and `restore_postgres` uses `pg_restore`; both use argument arrays without a shell and keep the password out of the process argument list. The connection URI is parsed and only the password is placed in the subprocess environment. The target of a restore must be an isolated recovery database because `pg_restore --clean` removes conflicting objects. Compare manifests and tenant-schema inventories after restore, and keep the restore isolated until application-level verification succeeds.
 
+The hosted CI workflow also performs two PostgreSQL failure drills against its disposable `pgvector/pgvector:pg16` service:
+
+```bash
+python -m operations.pg_reliability_drill --container-id <service-container-id>
+python -m operations.pg_backup_restore_drill --container-id <service-container-id>
+```
+
+The first kills a worker after it claims a short lease, restarts PostgreSQL,
+reaps and reassigns the lease, and checks stale/duplicate completion fencing
+plus tenant visibility. The second dumps a populated database, restores it to
+a separate database, and verifies an exact completed workload result. CI
+uploads the machine-readable drill reports. These validate one local database
+service under process and restart failure; they do not establish regional
+replication or cloud recovery objectives.
+
 ## Active/standby multi-region runbook
 
 The currently tested topology has one control-plane writer and a PostgreSQL database. A safe multi-region extension should use one fenced writer and a managed PostgreSQL primary with cross-region synchronous or asynchronous replication selected against explicit latency/RPO requirements. Do not allow two regions to accept writes to the same GAIA tenant simultaneously.
