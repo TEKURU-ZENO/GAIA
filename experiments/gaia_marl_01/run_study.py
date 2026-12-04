@@ -82,10 +82,14 @@ def _environment(environment_id: str, count: int, split: str) -> EnvironmentIden
     )
 
 
-def build_manifest(code_revision: str, *, episodes: int, output: Path) -> ExperimentManifest:
+def build_manifest(code_revision: str, *, episodes: int, output: Path,
+                   experiment_id=None) -> ExperimentManifest:
+    if episodes != 135:
+        raise ValueError("GAIA-MARL-01 preregisters exactly 135 training episodes per policy/seed")
     versions = dependency_versions()
     source_sha = hashlib.sha256(PROTOCOL.read_bytes()).hexdigest()
     return ExperimentManifest(
+        experiment_id=experiment_id or uuid4(),
         title="GAIA-MARL-01: MPE2 Simple Spread held-out population generalization",
         research_question=(
             "Do memory-enabled agents with learned policies and social interaction outperform matched "
@@ -327,18 +331,19 @@ def _bootstrap_comparisons(rows: list[dict], seed: int = 20261205, resamples: in
 
 def run_study(
     *, output: Path = DEFAULT_OUTPUT, registry_path: Path = ROOT / ".gaia" / "research.db",
-    episodes: int = 100, test_seed_count: int = 20, validation_seed_count: int = 10,
+    episodes: int = 135, test_seed_count: int = 20, validation_seed_count: int = 10,
     code_revision: str = "working-tree-uncommitted", signing_key_path: Path | None = None,
+    experiment_id=None,
 ) -> dict:
-    if not 1 <= episodes <= 1000 or not 1 <= test_seed_count <= len(TEST_SEEDS):
-        raise ValueError("episodes or test_seed_count are outside preregistered bounds")
+    if episodes != 135 or test_seed_count != len(TEST_SEEDS) or validation_seed_count != len(VALIDATION_SEEDS):
+        raise ValueError("Use the complete frozen GAIA-MARL-01 episode and seed counts")
     validation_seeds = VALIDATION_SEEDS[:validation_seed_count]
     test_seeds = TEST_SEEDS[:test_seed_count]
     if not validation_seeds or not test_seeds:
         raise ValueError("validation/test seed counts must be positive")
     output.parent.mkdir(parents=True, exist_ok=True)
     registry = ExperimentRegistry(registry_path)
-    manifest = build_manifest(code_revision, episodes=episodes, output=output)
+    manifest = build_manifest(code_revision, episodes=episodes, output=output, experiment_id=experiment_id)
     registered = registry.create(manifest)
     registry.append_event(ExperimentEvent(
         experiment_id=manifest.experiment_id,
@@ -534,10 +539,23 @@ def main() -> int:
     parser.add_argument("--validation-seeds", type=int, default=len(VALIDATION_SEEDS))
     parser.add_argument("--code-revision", default=os.getenv("GAIA_CODE_REVISION", "working-tree-uncommitted"))
     parser.add_argument("--signing-key", type=Path)
+    parser.add_argument("--experiment-id", type=lambda value: __import__("uuid").UUID(value))
+    parser.add_argument("--register-only", action="store_true",
+                        help="Register the immutable protocol manifest, then exit without training")
     args = parser.parse_args()
+    if args.register_only:
+        manifest = build_manifest(args.code_revision, episodes=args.episodes, output=args.output,
+                                  experiment_id=args.experiment_id)
+        registered = ExperimentRegistry(args.registry).create(manifest)
+        print(json.dumps({"experiment_id": str(manifest.experiment_id),
+                          "config_digest": registered.config_digest,
+                          "protocol_sha256": hashlib.sha256(PROTOCOL.read_bytes()).hexdigest(),
+                          "registered_at": registered.registered_at.isoformat()}, indent=2, sort_keys=True))
+        return 0
     result = run_study(output=args.output, registry_path=args.registry, episodes=args.episodes,
                        test_seed_count=args.test_seeds, validation_seed_count=args.validation_seeds,
-                       code_revision=args.code_revision, signing_key_path=args.signing_key)
+                       code_revision=args.code_revision, signing_key_path=args.signing_key,
+                       experiment_id=args.experiment_id)
     print(json.dumps({key: value for key, value in result.items() if key != "evaluation_rows"}, indent=2, sort_keys=True))
     return 0
 
