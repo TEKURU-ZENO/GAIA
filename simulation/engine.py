@@ -14,7 +14,11 @@ class _Connection:
   try:return self.raw.__exit__(*args)
   finally:self.raw.close()
  def execute(self,sql,args=()):return self.raw.execute(sql.replace('?','%s') if self.postgres else sql,args)
- def executemany(self,sql,rows):return self.raw.executemany(sql.replace('?','%s') if self.postgres else sql,rows)
+ def executemany(self,sql,rows):
+  if not self.postgres:return self.raw.executemany(sql,rows)
+  cursor=self.raw.cursor()
+  try:return cursor.executemany(sql.replace('?','%s'),rows)
+  finally:cursor.close()
  def executescript(self,sql):
   for statement in sql.split(';'):
    if statement.strip():self.execute(statement)
