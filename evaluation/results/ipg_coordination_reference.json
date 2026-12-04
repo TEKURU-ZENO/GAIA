@@ -1,0 +1,258 @@
+{
+  "schema_version": "gaia-marl-eval-1.0",
+  "experiment": "two_agent_common_payoff_coordination",
+  "algorithm": "independent_policy_gradient_reinforce",
+  "policy_architecture": "independent tabular categorical actors; moving-reward baseline",
+  "environment": {
+    "payoff_action_0": 1.0,
+    "payoff_action_1": 2.0,
+    "payoff_mismatch": 0.0
+  },
+  "training_seeds": [
+    11,
+    23,
+    37,
+    41,
+    53
+  ],
+  "training_episodes_per_seed": 20000,
+  "evaluation_episodes_per_seed": 2000,
+  "heldout_seed_start": 1000000,
+  "training_and_evaluation_rngs_disjoint": true,
+  "random_baseline": {
+    "mean": 0.7605000000000001,
+    "standard_error": 0.010982941318244387,
+    "ci95_low": 0.738973435016241,
+    "ci95_high": 0.7820265649837591
+  },
+  "trained": {
+    "mean": 1.9988,
+    "standard_error": 0.000734846922834957,
+    "ci95_low": 1.9973597000312433,
+    "ci95_high": 2.0002402999687563
+  },
+  "paired_delta": {
+    "mean": 1.2383000000000002,
+    "standard_error": 0.011263436420560085,
+    "ci95_low": 1.2162236646157023,
+    "ci95_high": 1.260376335384298
+  },
+  "runs": [
+    {
+      "training_seed": 11,
+      "heldout_seed_range": [
+        1000000,
+        1001999
+      ],
+      "training_episodes": 20000,
+      "training_mean_reward_first_quarter": 1.939,
+      "training_mean_reward_last_quarter": 1.9976,
+      "agent_action_probabilities": [
+        [
+          0.00029090684577131107,
+          0.9997090931542287
+        ],
+        [
+          0.0003293722465369366,
+          0.999670627753463
+        ]
+      ],
+      "random_baseline": {
+        "episodes": 2000,
+        "mean_reward": 0.758,
+        "standard_error": 0.018557752964665435,
+        "ci95_low": 0.7216268041892557,
+        "ci95_high": 0.7943731958107443,
+        "coordination_rate": 0.5055,
+        "optimal_convention_rate": 0.2525,
+        "action_1_rate_agent_0": 0.502,
+        "action_1_rate_agent_1": 0.4975
+      },
+      "trained": {
+        "episodes": 2000,
+        "mean_reward": 2.0,
+        "standard_error": 0.0,
+        "ci95_low": 2.0,
+        "ci95_high": 2.0,
+        "coordination_rate": 1.0,
+        "optimal_convention_rate": 1.0,
+        "action_1_rate_agent_0": 1.0,
+        "action_1_rate_agent_1": 1.0
+      },
+      "paired_mean_reward_delta": 1.242
+    },
+    {
+      "training_seed": 23,
+      "heldout_seed_range": [
+        1002000,
+        1003999
+      ],
+      "training_episodes": 20000,
+      "training_mean_reward_first_quarter": 1.936,
+      "training_mean_reward_last_quarter": 1.9996,
+      "agent_action_probabilities": [
+        [
+          0.0005684038934726147,
+          0.9994315961065273
+        ],
+        [
+          0.00022940026293081145,
+          0.999770599737069
+        ]
+      ],
+      "random_baseline": {
+        "episodes": 2000,
+        "mean_reward": 0.7315,
+        "standard_error": 0.01835408159390106,
+        "ci95_low": 0.695526000075954,
+        "ci95_high": 0.7674739999240461,
+        "coordination_rate": 0.493,
+        "optimal_convention_rate": 0.2385,
+        "action_1_rate_agent_0": 0.494,
+        "action_1_rate_agent_1": 0.49
+      },
+      "trained": {
+        "episodes": 2000,
+        "mean_reward": 1.999,
+        "standard_error": 0.001,
+        "ci95_low": 1.9970400000000001,
+        "ci95_high": 2.00096,
+        "coordination_rate": 0.9995,
+        "optimal_convention_rate": 0.9995,
+        "action_1_rate_agent_0": 0.9995,
+        "action_1_rate_agent_1": 1.0
+      },
+      "paired_mean_reward_delta": 1.2675
+    },
+    {
+      "training_seed": 37,
+      "heldout_seed_range": [
+        1004000,
+        1005999
+      ],
+      "training_episodes": 20000,
+      "training_mean_reward_first_quarter": 1.9484,
+      "training_mean_reward_last_quarter": 1.9988,
+      "agent_action_probabilities": [
+        [
+          0.00041114030668456565,
+          0.9995888596933155
+        ],
+        [
+          0.00039781824179897763,
+          0.999602181758201
+        ]
+      ],
+      "random_baseline": {
+        "episodes": 2000,
+        "mean_reward": 0.745,
+        "standard_error": 0.01838903418587133,
+        "ci95_low": 0.7089574929956922,
+        "ci95_high": 0.7810425070043078,
+        "coordination_rate": 0.502,
+        "optimal_convention_rate": 0.243,
+        "action_1_rate_agent_0": 0.4985,
+        "action_1_rate_agent_1": 0.4855
+      },
+      "trained": {
+        "episodes": 2000,
+        "mean_reward": 2.0,
+        "standard_error": 0.0,
+        "ci95_low": 2.0,
+        "ci95_high": 2.0,
+        "coordination_rate": 1.0,
+        "optimal_convention_rate": 1.0,
+        "action_1_rate_agent_0": 1.0,
+        "action_1_rate_agent_1": 1.0
+      },
+      "paired_mean_reward_delta": 1.255
+    },
+    {
+      "training_seed": 41,
+      "heldout_seed_range": [
+        1006000,
+        1007999
+      ],
+      "training_episodes": 20000,
+      "training_mean_reward_first_quarter": 1.946,
+      "training_mean_reward_last_quarter": 1.9976,
+      "agent_action_probabilities": [
+        [
+          0.000701290792964922,
+          0.999298709207035
+        ],
+        [
+          0.00024325423500164386,
+          0.9997567457649984
+        ]
+      ],
+      "random_baseline": {
+        "episodes": 2000,
+        "mean_reward": 0.7945,
+        "standard_error": 0.018636215529571242,
+        "ci95_low": 0.7579730175620404,
+        "ci95_high": 0.8310269824379596,
+        "coordination_rate": 0.529,
+        "optimal_convention_rate": 0.2655,
+        "action_1_rate_agent_0": 0.5095,
+        "action_1_rate_agent_1": 0.4925
+      },
+      "trained": {
+        "episodes": 2000,
+        "mean_reward": 1.999,
+        "standard_error": 0.001,
+        "ci95_low": 1.9970400000000001,
+        "ci95_high": 2.00096,
+        "coordination_rate": 0.9995,
+        "optimal_convention_rate": 0.9995,
+        "action_1_rate_agent_0": 0.9995,
+        "action_1_rate_agent_1": 1.0
+      },
+      "paired_mean_reward_delta": 1.2045000000000001
+    },
+    {
+      "training_seed": 53,
+      "heldout_seed_range": [
+        1008000,
+        1009999
+      ],
+      "training_episodes": 20000,
+      "training_mean_reward_first_quarter": 1.934,
+      "training_mean_reward_last_quarter": 1.9984,
+      "agent_action_probabilities": [
+        [
+          0.0005382239871559983,
+          0.999461776012844
+        ],
+        [
+          0.0004540531183814019,
+          0.9995459468816186
+        ]
+      ],
+      "random_baseline": {
+        "episodes": 2000,
+        "mean_reward": 0.7735,
+        "standard_error": 0.01862182217535559,
+        "ci95_low": 0.737001228536303,
+        "ci95_high": 0.8099987714636969,
+        "coordination_rate": 0.5145,
+        "optimal_convention_rate": 0.259,
+        "action_1_rate_agent_0": 0.5125,
+        "action_1_rate_agent_1": 0.491
+      },
+      "trained": {
+        "episodes": 2000,
+        "mean_reward": 1.996,
+        "standard_error": 0.001998498686138985,
+        "ci95_low": 1.9920829425751676,
+        "ci95_high": 1.9999170574248324,
+        "coordination_rate": 0.998,
+        "optimal_convention_rate": 0.998,
+        "action_1_rate_agent_0": 0.999,
+        "action_1_rate_agent_1": 0.999
+      },
+      "paired_mean_reward_delta": 1.2225000000000001
+    }
+  ],
+  "interpretation": "Trained result for this stationary synthetic matrix game only. It does not establish generalization to an unseen environment or performance on an external MARL benchmark."
+}\n

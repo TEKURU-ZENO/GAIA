@@ -1,0 +1,61 @@
+{
+  "benchmark": "gaia-local-world-tick-scale-v1",
+  "execution": "single process, one world per population size",
+  "interpretation_limit": "Not a multi-process, multi-node, PostgreSQL, cloud, or production load test. Python heap excludes native allocator and database page-cache memory.",
+  "results": [
+    {
+      "agent_actions_per_second": 194.56994220236604,
+      "event_count_after_run": 33,
+      "population": 10,
+      "python_tracemalloc_peak_bytes": 259570,
+      "setup_seconds": 0.01793179986998439,
+      "tick_latency_p50_seconds": 0.05139539996162057,
+      "tick_latency_p95_seconds": 0.05139539996162057,
+      "tick_latency_seconds": [
+        0.05139539996162057
+      ],
+      "ticks": 1
+    },
+    {
+      "agent_actions_per_second": 192.39408465633267,
+      "event_count_after_run": 303,
+      "population": 100,
+      "python_tracemalloc_peak_bytes": 1738643,
+      "setup_seconds": 0.025696499971672893,
+      "tick_latency_p50_seconds": 0.5197664999868721,
+      "tick_latency_p95_seconds": 0.5197664999868721,
+      "tick_latency_seconds": [
+        0.5197664999868721
+      ],
+      "ticks": 1
+    },
+    {
+      "agent_actions_per_second": 81.92145528210216,
+      "event_count_after_run": 1503,
+      "population": 500,
+      "python_tracemalloc_peak_bytes": 8394279,
+      "setup_seconds": 0.06024769996292889,
+      "tick_latency_p50_seconds": 6.103407199960202,
+      "tick_latency_p95_seconds": 6.103407199960202,
+      "tick_latency_seconds": [
+        6.103407199960202
+      ],
+      "ticks": 1
+    },
+    {
+      "agent_actions_per_second": 45.06262941677906,
+      "event_count_after_run": 3003,
+      "population": 1000,
+      "python_tracemalloc_peak_bytes": 16777821,
+      "setup_seconds": 0.11137380008585751,
+      "tick_latency_p50_seconds": 22.191337099997327,
+      "tick_latency_p95_seconds": 22.191337099997327,
+      "tick_latency_seconds": [
+        22.191337099997327
+      ],
+      "ticks": 1
+    }
+  ],
+  "storage": "SQLite local file",
+  "ticks_per_population": 1
+}

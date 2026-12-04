@@ -1,0 +1,18 @@
+baseline_id: gaia-phase1-5-main-2026-12-04
+repository: https://github.com/TEKURU-ZENO/GAIA
+branch: main
+commit: 8d138cba9dee105c262da881104f7e206e635546
+frozen_at: 2026-12-04
+validation:
+  workflow_run: https://github.com/TEKURU-ZENO/GAIA/actions/runs/47385119287
+  python: "3.12"
+  pytest_passed: 63
+  postgres_tenants: 2
+  compose_config: passed
+known_baseline_limits:
+  - synthetic evolution fitness fixtures; no trained MARL results
+  - deterministic hash embedding baseline; no pretrained semantic retrieval benchmark
+  - rule-based local world policy; no external social-intelligence result
+  - tenant authentication does not establish per-user identities or RBAC
+  - no multi-region failover, disaster-recovery drill, or large-population benchmark recorded
+change_policy: version the baseline record; never replace this snapshot after observing experiment results

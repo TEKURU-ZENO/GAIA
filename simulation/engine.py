@@ -1,7 +1,7 @@
 from .contracts import *
 import builtins
 import sqlite3,os,json,random,statistics
-from threading import RLock
+from threading import RLock,local
 from uuid import uuid4
 from pathlib import Path
 from uuid import uuid5,NAMESPACE_URL
@@ -10,15 +10,18 @@ from security.tenant_storage import sqlite_tenant_path,configure_postgres_connec
 class _Connection:
  def __init__(self,raw,postgres=False):self.raw=raw;self.postgres=postgres
  def __enter__(self):self.raw.__enter__();return self
- def __exit__(self,*args):return self.raw.__exit__(*args)
+ def __exit__(self,*args):
+  try:return self.raw.__exit__(*args)
+  finally:self.raw.close()
  def execute(self,sql,args=()):return self.raw.execute(sql.replace('?','%s') if self.postgres else sql,args)
+ def executemany(self,sql,rows):return self.raw.executemany(sql.replace('?','%s') if self.postgres else sql,rows)
  def executescript(self,sql):
   for statement in sql.split(';'):
    if statement.strip():self.execute(statement)
 
 class WorldEngine:
  def __init__(self,path=None):
-  self._lock_guard=RLock();self._world_locks={}
+  self._lock_guard=RLock();self._world_locks={};self._tick_local=local()
   self.url=os.getenv("GAIA_DATABASE_URL");self.postgres=False;self.explicit_path=path is not None
   if self.url and path is None:
    try:import psycopg
@@ -59,6 +62,10 @@ class WorldEngine:
   state.updated_at=__import__('datetime').datetime.now(__import__('datetime').timezone.utc)
   with self.db() as d:d.execute('UPDATE worlds SET state=? WHERE id=?',(state.model_dump_json(),str(state.world_id)))
  def event(self,e):
+  pending=getattr(self._tick_local,'events',None)
+  if pending is not None:
+   pending.append((str(e.id),str(e.world_id),e.tick,e.kind,e.model_dump_json()))
+   return
   with self.db() as d:d.execute('INSERT INTO world_events VALUES(?,?,?,?,?) ON CONFLICT(world_id,id) DO NOTHING',(str(e.id),str(e.world_id),e.tick,e.kind,e.model_dump_json()))
  def events(self,wid,after=0):
   with self.db() as d:rows=d.execute('SELECT body FROM world_events WHERE world_id=? AND tick>=? ORDER BY tick,id',(str(wid),after)).fetchall()
@@ -103,9 +110,11 @@ class WorldEngine:
   with self._lock_for(wid):
    prior,token=self._claim_tick(wid,tick_no,request_key)
    if token is None:return prior
+   self._tick_local.events=[]
    try:return self._resolve_tick(wid,actions,tick_no,token)
    except Exception:
     self._abort_tick(wid,tick_no,token);raise
+   finally:self._tick_local.events=None
  def _claim_tick(self,wid,tick_no,request_key):
   token=str(uuid4())
   with self.db() as d:
@@ -221,6 +230,8 @@ class WorldEngine:
   metrics=self.metrics(wid,state_override=state)
   encoded=json.dumps({"state":json.loads(state.model_dump_json()),"results":results,"metrics":metrics},sort_keys=True)
   with self.db() as db:
+   pending_events=self._tick_local.events or []
+   if pending_events:db.executemany('INSERT INTO world_events VALUES(?,?,?,?,?) ON CONFLICT(world_id,id) DO NOTHING',pending_events)
    db.execute('UPDATE worlds SET state=? WHERE id=?',(state.model_dump_json(),str(wid)))
    cur=db.execute("UPDATE world_tick_resolutions SET status='completed',result=? WHERE world_id=? AND tick=? AND token=? AND status='running'",(encoded,str(wid),expected_tick,token))
    if cur.rowcount!=1:raise RuntimeError("Tick ownership lost before commit")

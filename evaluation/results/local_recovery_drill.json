@@ -1,0 +1,17 @@
+{
+  "backup_duration_seconds": 0.005607,
+  "backup_name": "gaia_backup.db",
+  "backup_sha256": "b186a1ecb555bdcefb077b536a25723e0fe7af6c0ac5bd753613680a431dfe46",
+  "completed_at": "2026-12-04T18:51:59.095796+00:00",
+  "drill": "gaia-sqlite-recovery-v1",
+  "integrity": "ok",
+  "restore_and_verification_seconds": 0.006928500020876527,
+  "restore_target_name": "gaia_restored.db",
+  "restored_sha256": "b186a1ecb555bdcefb077b536a25723e0fe7af6c0ac5bd753613680a431dfe46",
+  "rpo_proxy_seconds": 0.007439,
+  "rto_seconds": 0.006928500020876527,
+  "source_name": "gaia_sample.db",
+  "verified_tables": {
+    "task_events": 2
+  }
+}

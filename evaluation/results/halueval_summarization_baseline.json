@@ -1,0 +1,26 @@
+{
+  "baseline": "lower content-token overlap with provided knowledge and dialogue context; no training",
+  "benchmark": "HaluEval-summarization-pairwise-context-support",
+  "benchmark_version": "official-repository-commit:b7253db3cdaa0ab2c382f92b26b390109174f77e",
+  "bootstrap_95pct_percentile_ci": [
+    0.77795,
+    0.7934
+  ],
+  "created_at": "2026-12-04T18:44:50.525205+00:00",
+  "dataset_git_blob": "15b0622c60d1991e2742bf1beac50c24f45c2717",
+  "dataset_license_as_published_by_upstream": "MIT",
+  "dataset_name": "HaluEval summarization_data.json",
+  "dataset_revision": "b7253db3cdaa0ab2c382f92b26b390109174f77e",
+  "dataset_sha256": "86d2561eeb4271eb50b6bd90c9fd38636d30eaf4e98b648045f221adb1c2c758",
+  "dataset_source": "https://raw.githubusercontent.com/RUCAIBox/HaluEval/b7253db3cdaa0ab2c382f92b26b390109174f77e/data/summarization_data.json",
+  "decisive_accuracy": 0.786847389558233,
+  "interpretation_limit": "This evaluates a lexical-support baseline on one external recognition benchmark; it does not score GAIA-generated answers, verify world facts, or establish broad factuality.",
+  "mean_hallucinated_context_overlap": 0.7127800844754743,
+  "mean_right_context_overlap": 0.8273443219995567,
+  "n": 10000,
+  "pairwise_accuracy_with_ties_half_credit": 0.7857,
+  "random_pairwise_baseline": 0.5,
+  "seed": 2026,
+  "task": "select the hallucinated response from one correct/hallucinated pair",
+  "tie_count": 40
+}

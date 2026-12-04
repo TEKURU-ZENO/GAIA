@@ -37,12 +37,15 @@ class ControlPlane:
    existing=d.execute('SELECT tenant FROM workers WHERE id=?',(str(w.id),)).fetchone()
    if existing and existing[0]!=w.tenant_id:raise ValueError('Worker identity is already owned by another tenant')
    d.execute('INSERT INTO workers VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',(str(w.id),w.tenant_id,w.model_dump_json()))
-  self.emit(w.tenant_id,None,'worker.registered',{'worker_id':str(w.id),'capabilities':w.capabilities});return w
+   self.emit_tx(d,w.tenant_id,None,'worker.registered',{'worker_id':str(w.id),'capabilities':w.capabilities})
+  return w
  def heartbeat(self,wid):
-  with self.db() as d:r=d.execute('SELECT body FROM workers WHERE id=?',(str(wid),)).fetchone()
-  if not r:raise ValueError('Unknown worker')
-  w=WorkerIdentity.model_validate_json(r[0]);w.last_heartbeat=datetime.now(timezone.utc)
-  with self.db() as d:d.execute('UPDATE workers SET body=? WHERE id=?',(w.model_dump_json(),str(wid)))
+  with self.db() as d:
+   if not self.url:d.execute('BEGIN IMMEDIATE')
+   r=d.execute('SELECT body FROM workers WHERE id=?'+(' FOR UPDATE' if self.url else ''),(str(wid),)).fetchone()
+   if not r:raise ValueError('Unknown worker')
+   w=WorkerIdentity.model_validate_json(r[0]);w.last_heartbeat=datetime.now(timezone.utc)
+   d.execute('UPDATE workers SET body=? WHERE id=?',(w.model_dump_json(),str(wid)))
   return w
  def workers(self,tenant):
   with self.db() as d:rows=d.execute('SELECT body FROM workers WHERE tenant=?',(tenant,)).fetchall()
@@ -53,43 +56,62 @@ class ControlPlane:
  def submit(self,x):
   with self.db() as d:
    if not self.url:d.execute('BEGIN IMMEDIATE')
+   # A durable row gives submissions and quota changes one per-tenant mutex,
+   # including the first request before an explicit quota has been configured.
+   d.execute("INSERT INTO tenant_quotas(tenant,limits) VALUES(?, '{}') ON CONFLICT(tenant) DO NOTHING",(x.tenant_id,))
    quota=d.execute('SELECT limits FROM tenant_quotas WHERE tenant=?'+(' FOR UPDATE' if self.url else ''),(x.tenant_id,)).fetchone()
-   if quota:
-    limits=json.loads(quota[0]);active=d.execute("SELECT body FROM workloads WHERE tenant=? AND state IN ('queued','leased')",(x.tenant_id,)).fetchall()
-    used={}
-    for row in active:
-     j=WorkloadDefinition.model_validate_json(row[0])
-     for k,v in j.resources.items():used[k]=used.get(k,0)+float(v)
-    if any(used.get(k,0)+float(v)>float(limits.get(k,float('inf'))) for k,v in x.resources.items()):raise ValueError('Tenant resource quota exceeded')
    r=d.execute('SELECT body FROM workloads WHERE tenant=? AND idempotency_key=?',(x.tenant_id,x.idempotency_key)).fetchone()
-   if r:return WorkloadDefinition.model_validate_json(r[0])
+   if r:
+    existing=WorkloadDefinition.model_validate_json(r[0])
+    same=all(getattr(existing,key)==getattr(x,key) for key in ('tenant_id','owner','kind','payload','requirements','resources','priority','max_attempts','idempotency_key'))
+    if not same:raise ValueError('Idempotency key was already used for a different workload')
+    return existing
+   limits=json.loads(quota[0]) if quota else {}
+   active=d.execute("SELECT body FROM workloads WHERE tenant=? AND state IN ('queued','leased')",(x.tenant_id,)).fetchall()
+   used={}
+   for row in active:
+    j=WorkloadDefinition.model_validate_json(row[0])
+    for k,v in j.resources.items():used[k]=used.get(k,0)+float(v)
+   if any(used.get(k,0)+float(v)>float(limits.get(k,float('inf'))) for k,v in x.resources.items()):raise ValueError('Tenant resource quota exceeded')
    inserted=d.execute('INSERT INTO workloads VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant,idempotency_key) DO NOTHING',(str(x.id),x.tenant_id,x.owner,'queued',x.priority,0,x.model_dump_json(),x.idempotency_key,datetime.now(timezone.utc).isoformat()))
    existing=d.execute('SELECT id,body FROM workloads WHERE tenant=? AND idempotency_key=?',(x.tenant_id,x.idempotency_key)).fetchone()
    actual_id=UUID(existing[0]);actual=WorkloadDefinition.model_validate_json(existing[1])
    if inserted.rowcount:self.emit_tx(d,x.tenant_id,x.id,'workload.queued',{'kind':x.kind})
   return actual
  def claim(self,worker_id,lease_seconds=30):
-  wrec=self.workers_for_id(worker_id)
-  if not wrec or not wrec[1] or not wrec[0].active:raise ValueError('Worker unavailable')
-  w=wrec[0];assignment=None
+  if not math.isfinite(float(lease_seconds)) or not 1<=float(lease_seconds)<=86400:raise ValueError('Lease duration must be between 1 and 86400 seconds')
+  assignment=None
   with self.db() as d:
    if not self.url:d.execute('BEGIN IMMEDIATE')
-   if self.url:d.execute('SELECT id FROM workers WHERE id=? FOR UPDATE',(str(w.id),))
-   rows=d.execute("SELECT body,attempt FROM workloads WHERE tenant=? AND state='queued' ORDER BY priority ASC,created ASC"+(' FOR UPDATE SKIP LOCKED' if self.url else ''),(w.tenant_id,)).fetchall()
-   for raw,attempt in rows:
+   worker=d.execute('SELECT body FROM workers WHERE id=?'+(' FOR UPDATE' if self.url else ''),(str(worker_id),)).fetchone()
+   if not worker:raise ValueError('Worker unavailable')
+   w=WorkerIdentity.model_validate_json(worker[0])
+   if not w.active or (datetime.now(timezone.utc)-w.last_heartbeat).total_seconds()>=30:raise ValueError('Worker unavailable')
+   skipped=[]
+   while True:
+    exclusion=(' AND id NOT IN ('+','.join('?' for _ in skipped)+')') if skipped else ''
+    query="SELECT id,body,attempt FROM workloads WHERE tenant=? AND state='queued'"+exclusion+" ORDER BY priority ASC,created ASC LIMIT 1"+(' FOR UPDATE SKIP LOCKED' if self.url else '')
+    candidate=d.execute(query,(w.tenant_id,*skipped)).fetchone()
+    if not candidate:break
+    workload_id,raw,attempt=candidate
     job=WorkloadDefinition.model_validate_json(raw)
-    if not set(job.requirements).issubset(w.capabilities):continue
+    if not set(job.requirements).issubset(w.capabilities):
+     skipped.append(workload_id);continue
     reserved={}
     # Capacity leases are tracked in assignment records below; admission respects current lease counts.
-    active=d.execute("SELECT workload FROM leases WHERE worker=?",(str(w.id),)).fetchall()
+    active=d.execute("SELECT workload FROM leases WHERE worker=? AND expires>?",(str(w.id),datetime.now(timezone.utc).isoformat())).fetchall()
     for (leased_id,) in active:
      raw_job=d.execute('SELECT body FROM workloads WHERE id=?',(leased_id,)).fetchone()
      if raw_job:
       leased_job=WorkloadDefinition.model_validate_json(raw_job[0])
       for key,value in leased_job.resources.items():reserved[key]=reserved.get(key,0)+float(value)
-    if any(reserved.get(k,0)+float(job.resources.get(k,0))>float(w.capacity.get(k,0)) for k in job.resources):continue
+    if any(reserved.get(k,0)+float(job.resources.get(k,0))>float(w.capacity.get(k,0)) for k in job.resources):
+     skipped.append(workload_id);continue
     attempt+=1;lease=ExecutionLease(workload_id=job.id,worker_id=w.id,expires_at=datetime.now(timezone.utc)+timedelta(seconds=lease_seconds),attempt=attempt)
-    d.execute("UPDATE workloads SET state='leased',attempt=? WHERE id=?",(attempt,str(job.id)));d.execute('INSERT INTO leases VALUES(?,?,?,?,?) ON CONFLICT(workload) DO UPDATE SET worker=excluded.worker,token=excluded.token,expires=excluded.expires,body=excluded.body',(str(job.id),str(w.id),str(lease.token),lease.expires_at.isoformat(),lease.model_dump_json()))
+    updated=d.execute("UPDATE workloads SET state='leased',attempt=? WHERE id=? AND state='queued'",(attempt,workload_id))
+    if updated.rowcount!=1:
+     skipped.append(workload_id);continue
+    d.execute('INSERT INTO leases VALUES(?,?,?,?,?) ON CONFLICT(workload) DO UPDATE SET worker=excluded.worker,token=excluded.token,expires=excluded.expires,body=excluded.body',(str(job.id),str(w.id),str(lease.token),lease.expires_at.isoformat(),lease.model_dump_json()))
     assignment=WorkloadAssignment(workload_id=job.id,worker_id=w.id,workload=job,lease=lease)
     break
    if assignment:self.emit_tx(d,w.tenant_id,job.id,'workload.leased',{'worker_id':str(w.id),'attempt':attempt})
@@ -148,8 +170,19 @@ class ControlPlane:
   try:normalized={str(k):float(v) for k,v in limits.items()}
   except (AttributeError,TypeError,ValueError):raise ValueError('Quota limits must be a resource-to-number mapping')
   if any(not math.isfinite(v) or v<0 for v in normalized.values()):raise ValueError('Quota limits must be finite and non-negative')
-  with self.db() as d:d.execute('INSERT INTO tenant_quotas VALUES(?,?) ON CONFLICT(tenant) DO UPDATE SET limits=excluded.limits',(tenant,json.dumps(normalized)))
-  self.emit(tenant,None,'tenant.quota.updated',normalized);return normalized
+  with self.db() as d:
+   if not self.url:d.execute('BEGIN IMMEDIATE')
+   d.execute("INSERT INTO tenant_quotas(tenant,limits) VALUES(?, '{}') ON CONFLICT(tenant) DO NOTHING",(tenant,))
+   d.execute('SELECT tenant FROM tenant_quotas WHERE tenant=?'+(' FOR UPDATE' if self.url else ''),(tenant,)).fetchone()
+   rows=d.execute("SELECT body FROM workloads WHERE tenant=? AND state IN ('queued','leased')",(tenant,)).fetchall()
+   used={}
+   for raw, in rows:
+    job=WorkloadDefinition.model_validate_json(raw)
+    for key,value in job.resources.items():used[key]=used.get(key,0)+float(value)
+   if any(value>normalized.get(key,float('inf')) for key,value in used.items()):raise ValueError('Quota cannot be lowered below currently reserved tenant resources')
+   d.execute('UPDATE tenant_quotas SET limits=? WHERE tenant=?',(json.dumps(normalized),tenant))
+   self.emit_tx(d,tenant,None,'tenant.quota.updated',normalized)
+  return normalized
  def overview(self,tenant):
   with self.db() as d:rows=d.execute('SELECT state,COUNT(*) FROM workloads WHERE tenant=? GROUP BY state',(tenant,)).fetchall()
   with self.db() as d:expired=d.execute('SELECT COUNT(*) FROM leases l JOIN workloads w ON w.id=l.workload WHERE w.tenant=? AND l.expires<?',(tenant,datetime.now(timezone.utc).isoformat())).fetchone()[0]
