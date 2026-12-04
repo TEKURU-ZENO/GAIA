@@ -1,0 +1,58 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: gaia
+      POSTGRES_USER: gaia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gaia-local-only}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gaia -d gaia"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redis-data:/data"]
+  api:
+    build: .
+    init: true
+    ports: ["8000:8000"]
+    environment:
+      GAIA_DATABASE_URL: postgresql://gaia:${POSTGRES_PASSWORD:-gaia-local-only}@db:5432/gaia
+      GAIA_DB_PATH: /data/gaia.db
+      GAIA_API_KEYS: ${GAIA_API_KEYS:-}
+      GAIA_GOVERNANCE_TOKEN: ${GAIA_GOVERNANCE_TOKEN:-}
+      GAIA_METRICS_TOKEN: ${GAIA_METRICS_TOKEN:-}
+      GAIA_LLM_API_KEY: ${GAIA_LLM_API_KEY:-}
+      GAIA_LLM_BASE_URL: ${GAIA_LLM_BASE_URL:-https://api.openai.com/v1/chat/completions}
+      GAIA_LLM_MODEL: ${GAIA_LLM_MODEL:-gpt-4o-mini}
+    volumes: ["memory-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  worker:
+    build: .
+    init: true
+    command: ["python", "-m", "distributed.worker"]
+    profiles: ["workers"]
+    environment:
+      GAIA_CONTROL_URL: http://api:8000
+      GAIA_WORKER_NAME: ${GAIA_WORKER_NAME:-worker-1}
+      GAIA_WORKER_NODE: ${GAIA_WORKER_NODE:-compose-node}
+      GAIA_WORKER_TENANT: ${GAIA_WORKER_TENANT:-development}
+      GAIA_WORKER_TOKEN: ${GAIA_WORKER_TOKEN:-}
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  postgres-data:
+  redis-data:
+  memory-data:
+

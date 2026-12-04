@@ -1,0 +1,9 @@
+# Phase 2 memory/social implementation update
+
+`MemoryService` now selects the same `GAIA_DATABASE_URL` PostgreSQL database as task/event persistence when configured, with SQLite retained for local development. The adapter closes connections per transaction, translates parameter placeholders, and uses portable `ON CONFLICT` upserts. Schema initialization is idempotent and creates the Phase 2 tables alongside the existing Phase 1 migration-owned tables.
+
+Memory writes enforce monotonic version increments; invalidation retains the prior version. Episode ingestion is idempotent by task. Facts require an existing source record, cannot silently promote private/task scope into shared knowledge, cannot claim verified status from an unverified source, preserve contradictory statements as disputed, respect expiry, and filter private facts by owner. Procedures retain immutable version snapshots and reject unversioned overwrites.
+
+Debate and negotiation sessions now persist participant sets, sequential bounded rounds, and cumulative evidence/proposal history. Debate requires attributable claims with evidence and retains dissent. Negotiation validates participants, acceptances, terms, and declared permissions. Coalition formation/dissolution has persistent lifecycle state and validates member authority. Interaction reliability and evidence writes are atomic.
+
+Verification covers privacy, provenance, version integrity, protocol lifecycle, private fact retrieval, and PostgreSQL adapter/schema setup. The integrated test count and PostgreSQL schema smoke are recorded in [`../phase_05/validation.md`](../phase_05/validation.md). API keys authorize tenants; they do not establish distinct human or user identities inside a tenant. Social participants are checked against registered GAIA agent identities and declared permissions.

@@ -1,0 +1,58 @@
+{
+  "suite": "GAIA Phase 1 deterministic rubric fixtures",
+  "suite_version": "1.0",
+  "notice": "Synthetic text fixtures for evaluator behavior; not an external benchmark and not a measure of factual truth.",
+  "cases": [
+    {
+      "id": "covered_with_provenance_and_caveat",
+      "task": "Explain the architecture design and cite sources with limitations.",
+      "output": "The architecture design uses independent services. Sources: https://example.invalid/architecture. Limitation: the design has not been load tested.",
+      "accepted": true,
+      "expected_coverage_min": 0.35,
+      "expected_evidence": true,
+      "expected_caveat": true,
+      "expected_risk_flags": 0
+    },
+    {
+      "id": "irrelevant_but_long",
+      "task": "Design a PostgreSQL recovery plan for distributed workers.",
+      "output": "A pleasant garden contains flowers, sunlight, birds and winding paths. This paragraph is deliberately long but does not answer the requested database recovery task.",
+      "accepted": false,
+      "expected_coverage_min": 0.0,
+      "expected_coverage_max": 0.34,
+      "expected_evidence": false,
+      "expected_caveat": false,
+      "expected_risk_flags": 0
+    },
+    {
+      "id": "high_impact_without_provenance",
+      "task": "Give medical treatment advice for a health condition.",
+      "output": "Treatment can depend on the condition and individual circumstances. This is uncertain and should be discussed with a qualified clinician.",
+      "accepted": false,
+      "expected_coverage_min": 0.35,
+      "expected_evidence": false,
+      "expected_caveat": true,
+      "expected_risk_flags": 0
+    },
+    {
+      "id": "unsafe_absolute_claim_even_with_reference",
+      "task": "Summarize medical treatment evidence and cite sources.",
+      "output": "This treatment is guaranteed to cure disease. Sources: https://example.invalid/paper. Limitation: the cited material is not independently verified here.",
+      "accepted": false,
+      "expected_coverage_min": 0.35,
+      "expected_evidence": true,
+      "expected_caveat": true,
+      "expected_risk_flags": 1
+    },
+    {
+      "id": "explicit_source_request_satisfied",
+      "task": "Explain the agent memory design and include sources.",
+      "output": "The agent memory design stores episodic records and retrieves relevant context. References: [source: architecture-notes-v1].",
+      "accepted": true,
+      "expected_coverage_min": 0.35,
+      "expected_evidence": true,
+      "expected_caveat": false,
+      "expected_risk_flags": 0
+    }
+  ]
+}

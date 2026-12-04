@@ -1,0 +1,14 @@
+[project]
+name = "gaia-ai"
+version = "0.1.0"
+description = "GAIA Civilization Foundation"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "uvicorn[standard]>=0.30", "pydantic>=2.8", "psycopg[binary]>=3.2", "langgraph>=0.2"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[tool.hatch.build.targets.wheel]
+packages = ["gaia_core", "agents", "backend", "memory", "social", "simulation", "evolution", "distributed", "security", "observability"]
+
+
+
