@@ -44,20 +44,41 @@ During profiling, resolution events were changed to batch into the world-state/t
 
 `evaluation/results/local_recovery_drill.json` records a local SQLite backup/restore drill using a two-row fixture. The backup passed SQLite integrity validation and the restored SHA-256 matched the backup. Observed backup time was 5.6 ms; restore plus verification was 6.9 ms. The 7.4 ms RPO figure is only an observed-write-timestamp proxy, not an application transaction guarantee. The PG dump/restore wrappers and active/standby runbook are in `operations/`.
 
-No cloud region pair, credentials, or managed database target were configured. Therefore no real multi-region replication, failover/failback, regional RPO/RTO, disaster scenario, or cloud IAM drill is claimed. CI run [47403776132](https://github.com/TEKURU-ZENO/GAIA/actions/runs/47403776132) passed on Python 3.12: 92 tests passed; PostgreSQL tenant schemas were isolated; and the two-process PostgreSQL tick drill completed exactly one tick-resolution row and one `tick.completed` event. One contender observed the active lease and was rejected; its retry replayed tick 1. This proves the tested PostgreSQL local race path, not multi-region failover.
+No cloud region pair, credentials, or managed database target were configured. Therefore no real multi-region replication, failover/failback, regional RPO/RTO, disaster scenario, or cloud IAM drill is claimed. The original PostgreSQL race/tenant CI run [47403776132](https://github.com/TEKURU-ZENO/GAIA/actions/runs/47403776132) passed. The expanded CI run [47420083135](https://github.com/TEKURU-ZENO/GAIA/actions/runs/47420083135) also passed: hermetic tests, tenant schema smoke, cross-process tick race, worker-death plus database-restart lease recovery, populated PostgreSQL dump/restore into an isolated database, and an MPE2 adapter smoke. The CI run retained a JSON artifact containing both PostgreSQL drill reports. These validate the tested local service and restart paths, not regional failover.
 
 ## Reliability changes made alongside measurements
 
 - World tick resolution events are buffered and committed with the corresponding world state and tick-resolution result.
 - Simulation database connections close when their context exits, preventing leaked SQLite/PostgreSQL connections.
-- A CI PostgreSQL cross-process race drill was added; thread-only tests do not substitute for it.
+- CI now injects worker loss and a PostgreSQL restart while a short lease is active, checks takeover and completion fencing, and restores a populated dump into an isolated database.
 - The experiment registry, pinned benchmark adapters and operating runbooks are included in the wheel package configuration.
+
+## Preregistered external MARL study: GAIA-MARL-01
+
+The protocol was committed before training and registered at `2026-12-04T20:35:42Z` under experiment ID `a9081a28-a630-4421-bbaa-eae5c88df68e`. The manifest digest is `66513251874a17aa09e23d9cf9ed1523e7757107664bcd93309425f3e04cf6a6`; protocol SHA-256 is `02016e4e4917c4d912347b52ac877292b6716fbe78d76dfda1b76a6a1b5c37ce`. Training code revision: `a2f899dd28d7ac85e3872482801fc2672b888b64`. The selected external target was MPE2 Simple Spread v1.1.1 (MIT), using the PettingZoo parallel API. PettingZoo documents that MPE moved to the maintained MPE2 package and that its API remains compatible ([migration documentation](https://pettingzoo.farama.org/environments/mpe/)). The run used MPE2 1.1.1, PettingZoo 1.28.0, Gymnasium 1.4.0 and NumPy 2.4.2.
+
+Five training seeds produced 15 learned/evolved checkpoints. Held-out evaluation used 20 shared test seeds for both N=3 and N=4; all 1,200 held-out episodes and 450 validation episodes completed with zero failures. The run used 2,025 training episodes (135 per learned arm and seed), 1,650 total evaluation episodes and 126.7 seconds of CPU wall time. Raw rows are in `evaluation/results/gaia_marl_01.json`; checkpoint files and their SHA-256 values are in `evaluation/results/gaia_marl_01_checkpoints/`.
+
+| Group | N=4 mean team return | N=3 mean team return |
+|---|---:|---:|
+| A — independent random | -56.521 | -52.088 |
+| B — sticky-target memory control | -39.339 | -33.605 |
+| C — social assignment control | -31.486 | -24.847 |
+| D — IPPO | -61.571 | -49.915 |
+| E — MAPPO with one-step actor memory | -83.570 | -72.013 |
+| F — evolved MAPPO | -64.049 | -53.700 |
+
+The paired N=4 point-estimate deltas (first group minus second) were B−A `+17.181` (95% hierarchical paired bootstrap interval `+14.828` to `+19.509`), C−B `+7.853` (`+5.304` to `+10.517`), D−A `−5.051` (`−11.391` to `+0.444`), E−D `−21.999` (`−41.073` to `−5.471`), E−C `−52.085` (`−67.959` to `−37.898`), and F−E `+19.522` (`+6.795` to `+34.224`). With only five independent training seeds, the preregistered cluster sign-flip/Holm procedure yielded adjusted p-values of `0.361` for all six comparisons. No confirmatory comparison passed the adjusted threshold.
+
+This is a mixed and negative learning result: the two hand-coded memory/social controls had higher return point estimates than the random control, but IPPO did not beat random; this MAPPO setup underperformed both IPPO and the social control; and validation-selected hyperparameter evolution improved over MAPPO by point estimate but did not erase the gap to the fixed controls or meet the adjusted significance gate. These are mechanism baselines, not GAIA production memory integration. The experiment does not support a claim that GAIA has generalized multi-agent intelligence. It is limited to population-size transfer within one cooperative MPE2 scenario and did not evaluate unfamiliar game mechanics, partner adaptation, or language communication.
+
+## Repeated local SQLite scale profile
+
+`evaluation/results/local_scale_repeat_2026-12-05.json` records two fresh-world repeats per population, one tick each, with allocation tracing disabled. Median/p95 tick latency was `0.437/0.452 s` at 100 agents, `3.400/3.523 s` at 500, and `9.784/9.811 s` at 1,000. This reduces tracing overhead and adds a second sample, but two repetitions remain a small profile. It is still serial, single-process SQLite work; it does not establish concurrent-world or PostgreSQL throughput.
 
 ## Remaining evidence required
 
-- Retain the linked CI run alongside future changes; add failure injection for database restart, lease takeover, and worker termination.
-- Validate PostgreSQL backup/restore against a real isolated database and conduct failure-injected queue/worker recovery.
-- Provision a named cloud region pair before claiming distributed failover, replication, IAM isolation or disaster RPO/RTO.
-- Profile and optimize larger-world persistence; repeat measurements without tracing, across repeated runs, and with concurrent worlds/tenants before setting operating limits.
-- Run independent benchmark suites (for example FEVER with evidence retrieval and official scoring) and evaluate GAIA-produced claims under blinded, human-audited datasets.
-- Extend learning to a multi-agent benchmark with distinct held-out environment configurations, social/memory ablations, and a preregistered multi-seed protocol.
+- Profile and optimize larger-world persistence; repeat measurements with more samples and concurrent worlds/tenants before setting operating limits.
+- Run FEVER with independent evidence retrieval and official scoring; GAIA-generated claims still need a funded/approved provider, retrieved external evidence, and a blinded human-audited reference set.
+- Improve PPO/MAPPO and test on additional mechanics/partners: the preregistered MPE2 run did not establish a learned-policy advantage.
+- Provision a named active/standby regional database pair to test replication lag, writer fencing, failover and failback; this workspace has no cloud account or region credentials.

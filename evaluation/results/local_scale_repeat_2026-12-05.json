@@ -1,0 +1,74 @@
+{
+  "allocation_tracing_enabled": false,
+  "benchmark": "gaia-local-world-tick-scale-v1",
+  "execution": "single process, fresh SQLite world per repeat, serial execution",
+  "interpretation_limit": "Not a multi-process, multi-node, PostgreSQL, cloud, or production load test. Python heap excludes native allocator and database page-cache memory.",
+  "repeats_per_population": 2,
+  "results": [
+    {
+      "agent_actions_per_second": 228.81884054316586,
+      "event_count_after_each_repeat": [
+        303,
+        303
+      ],
+      "population": 100,
+      "python_tracemalloc_peak_bytes_max": null,
+      "repeats": 2,
+      "setup_seconds_per_repeat": [
+        0.029770799912512302,
+        0.022478600032627583
+      ],
+      "tick_latency_p50_seconds": 0.43702695006504655,
+      "tick_latency_p95_seconds": 0.4515108000487089,
+      "tick_latency_seconds": [
+        0.4515108000487089,
+        0.4225431000813842
+      ],
+      "ticks_per_repeat": 1
+    },
+    {
+      "agent_actions_per_second": 147.0551125513416,
+      "event_count_after_each_repeat": [
+        1503,
+        1503
+      ],
+      "population": 500,
+      "python_tracemalloc_peak_bytes_max": null,
+      "repeats": 2,
+      "setup_seconds_per_repeat": [
+        0.03464600001461804,
+        0.035069899866357446
+      ],
+      "tick_latency_p50_seconds": 3.4000857999781147,
+      "tick_latency_p95_seconds": 3.522584900027141,
+      "tick_latency_seconds": [
+        3.522584900027141,
+        3.2775866999290884
+      ],
+      "ticks_per_repeat": 1
+    },
+    {
+      "agent_actions_per_second": 102.20320940411077,
+      "event_count_after_each_repeat": [
+        3003,
+        3003
+      ],
+      "population": 1000,
+      "python_tracemalloc_peak_bytes_max": null,
+      "repeats": 2,
+      "setup_seconds_per_repeat": [
+        0.0504207001067698,
+        0.05198500002734363
+      ],
+      "tick_latency_p50_seconds": 9.784428550046869,
+      "tick_latency_p95_seconds": 9.811180900083855,
+      "tick_latency_seconds": [
+        9.811180900083855,
+        9.757676200009882
+      ],
+      "ticks_per_repeat": 1
+    }
+  ],
+  "storage": "SQLite local file",
+  "ticks_per_population": 1
+}

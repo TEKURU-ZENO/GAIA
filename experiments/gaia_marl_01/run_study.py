@@ -181,7 +181,7 @@ def _summary_metrics(summary) -> dict[str, float]:
 
 
 def _persist_checkpoint(checkpoint: PPOCheckpoint, output: Path, group: str, seed: int) -> dict[str, str]:
-    path = output.parent / f"{output.stem}_checkpoints" / f"{group}_seed_{seed}.pt"
+    path = (output.parent / f"{output.stem}_checkpoints" / f"{group}_seed_{seed}.pt").resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_suffix(path.suffix + ".tmp")
     torch.save({

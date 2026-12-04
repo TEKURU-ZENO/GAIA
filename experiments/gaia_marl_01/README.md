@@ -28,7 +28,7 @@ support, then execute from the repository root:
 
 ```powershell
 python -m pip install -e ".[marl-training]"
-python experiments/gaia_marl_01/run_study.py --code-revision <git-commit-sha>
+python -m experiments.gaia_marl_01.run_study --code-revision <git-commit-sha>
 ```
 
 The default run trains 135 episodes per seed for IPPO and MAPPO, and 3 × 3 × 15
